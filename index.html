@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>岚芽 · 直播互动特效</title>
+<style>
+  :root{
+    --bg:#0b0d14; --ink:#fff; --ink2:rgba(255,255,255,.72);
+    --glass:rgba(16,18,28,.46); --line:rgba(255,255,255,.14);
+    --gold:#e6b85c; --red:#d4483b; --blue:#4f7fae;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;overflow:hidden}
+  #stage{position:relative;height:100dvh;aspect-ratio:9/16;max-width:100vw;margin:0 auto;overflow:hidden;background:#151926}
+  @media (max-aspect-ratio:9/16){#stage{width:100vw;height:100dvh;aspect-ratio:auto}}
+  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #fx{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .ui{position:absolute;z-index:5}
+  /* top bar */
+  #top{top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:center;gap:8px;pointer-events:none}
+  .host{display:flex;align-items:center;gap:8px;background:var(--glass);backdrop-filter:blur(8px);border-radius:999px;padding:4px 12px 4px 4px}
+  .avatar{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#8fb6dc,#3f6a96);border:2px solid var(--gold)}
+  .host b{font-size:13px;display:block}.host small{font-size:11px;color:var(--ink2)}
+  .live{margin-left:auto;background:var(--red);font-size:11px;font-weight:700;border-radius:4px;padding:3px 7px}
+  .viewers{background:var(--glass);font-size:11px;border-radius:999px;padding:5px 10px}
+  /* right actions */
+  #actions{right:10px;bottom:120px;display:flex;flex-direction:column;gap:10px}
+  .act{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:var(--ink);font:inherit;font-size:11px;cursor:pointer;padding:0}
+  .act{position:relative;outline:none;color:var(--ink2);transition:color .2s}
+  .act i{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:22px;background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);
+    transition:transform .22s cubic-bezier(.3,1.6,.5,1),background .2s,border-color .2s,box-shadow .2s}
+  .act.gift i{background:linear-gradient(145deg,#9cc4ea,#4f7fae);border-color:rgba(255,255,255,.4)}
+  .act.on i{background:rgba(230,184,92,.28);border-color:var(--gold)}
+  .act:active i,.act.hit i{transform:scale(.88)}
+  .act:focus-visible i{box-shadow:0 0 0 3px rgba(230,184,92,.7)}
+  /* 悬停提示气泡（出现在按钮左侧） */
+  .act[data-tip]::after{content:attr(data-tip);position:absolute;right:56px;top:23px;transform:translate(6px,-50%);white-space:nowrap;pointer-events:none;
+    background:rgba(255,250,240,.96);color:#2b3550;font-size:12px;font-weight:600;padding:6px 10px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.3);
+    opacity:0;transition:opacity .18s,transform .18s}
+  .act[data-tip]::before{content:'';position:absolute;right:50px;top:23px;transform:translate(6px,-50%);border:6px solid transparent;border-left-color:rgba(255,250,240,.96);opacity:0;transition:opacity .18s,transform .18s;pointer-events:none}
+  @media (hover:hover){
+    .act:hover{color:#fff}
+    .act:hover i{transform:scale(1.1);background:rgba(40,46,68,.7);border-color:rgba(230,184,92,.75);box-shadow:0 0 0 4px rgba(230,184,92,.15),0 6px 16px rgba(0,0,0,.35)}
+    .act.gift:hover i{background:linear-gradient(145deg,#b5d6f5,#5e90c2);box-shadow:0 0 18px rgba(156,196,234,.7)}
+    .act.gift:hover i{animation:twinkle 1.2s ease-in-out infinite}
+    .act:hover::after,.act:hover::before{opacity:1;transform:translate(0,-50%);transition-delay:.25s}
+    .act:active i{transform:scale(.9)}
+  }
+  .act:focus-visible::after,.act:focus-visible::before{opacity:1;transform:translate(0,-50%)}
+  @keyframes twinkle{50%{filter:brightness(1.18)}}
+  /* hint + chat */
+  #hint{left:12px;right:70px;bottom:max(16px,env(safe-area-inset-bottom));font-size:12px;line-height:1.5;color:var(--ink2)}
+  #hint .tip{display:inline-block;background:var(--glass);backdrop-filter:blur(8px);padding:6px 10px;border-radius:10px;color:#fff}
+  #chat{left:12px;bottom:64px;width:62%;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+  .msg{align-self:flex-start;background:rgba(0,0,0,.32);border-radius:10px;padding:4px 9px;font-size:12px;animation:in .3s ease-out}
+  .msg em{font-style:normal;color:#9fd0ff}
+  @keyframes in{from{opacity:0;transform:translateY(8px)}}
+  /* gift banner */
+  #banner{left:-80%;top:96px;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,rgba(79,127,174,.92),rgba(79,127,174,0));padding:6px 40px 6px 6px;border-radius:999px;transition:left .45s cubic-bezier(.2,.9,.3,1.2)}
+  #banner.show{left:10px}
+  #banner .gi{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.25)}
+  #banner b{font-size:13px}#banner small{display:block;font-size:11px;color:#dbeaff}
+  #banner .x{font-size:22px;font-weight:800;color:var(--gold);font-style:italic;margin-left:4px}
+  /* modal (vote / start) */
+  .sheet{left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));background:rgba(20,22,34,.9);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px;display:none;z-index:8}
+  .sheet.show{display:block;animation:in .25s ease-out}
+  .sheet h3{margin:0 0 4px;font-size:16px}.sheet p{margin:0 0 12px;font-size:12px;color:var(--ink2)}
+  .opt{position:relative;height:40px;border-radius:10px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:8px;display:flex;align-items:center;padding:0 12px;font-size:13px}
+  .opt .bar{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,rgba(79,127,174,.9),rgba(156,196,234,.7));transition:width .3s}
+  .opt.b .bar{background:linear-gradient(90deg,rgba(212,72,59,.85),rgba(230,184,92,.7))}
+  .opt span{position:relative}.opt .pct{margin-left:auto}
+  .row{display:flex;gap:8px;margin-top:6px}
+  .btn{flex:1;height:42px;border-radius:12px;border:0;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:#fff;background:rgba(255,255,255,.12);outline:none;
+    transition:transform .15s,background .2s,box-shadow .2s,filter .2s}
+  .btn.pri{background:linear-gradient(135deg,#d4483b,#e6b85c)}
+  @media (hover:hover){
+    .btn:hover{background:rgba(255,255,255,.2);transform:translateY(-1px)}
+    .btn.pri:hover{background:linear-gradient(135deg,#d4483b,#e6b85c);filter:brightness(1.08);box-shadow:0 8px 22px rgba(212,72,59,.4)}
+  }
+  .btn:active{transform:scale(.97);filter:brightness(.95)}
+  .btn:focus-visible{box-shadow:0 0 0 3px rgba(230,184,92,.7)}
+  #start{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;
+    background:radial-gradient(120% 80% at 50% 30%,#22304a 0%,#0b0d14 70%)}
+  #start img{width:58%;max-width:260px;filter:drop-shadow(0 10px 30px rgba(79,127,174,.45))}
+  #start h1{margin:0;font-size:22px;letter-spacing:.04em}
+  #start p{margin:0;font-size:13px;color:var(--ink2);line-height:1.7}
+  #start .btn{flex:none;width:100%;max-width:300px}
+  #status{font-size:12px;color:var(--gold);min-height:1em}
+  /* mock controls + hud */
+  #mock{left:12px;right:70px;bottom:64px;display:none;flex-wrap:wrap;gap:5px}
+  #stage.mockmode #chat{bottom:170px}
+  #mock.show{display:flex}
+  #mock button{display:inline-flex;align-items:center;gap:4px;border:1px dashed rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;font:inherit;font-size:11px;border-radius:8px;padding:4px 5px 4px 7px;cursor:pointer;outline:none;
+    transition:background .15s,border-color .15s,transform .15s}
+  #mock kbd{font:600 10px ui-monospace,Menlo,monospace;min-width:15px;padding:1px 3px;border-radius:4px;background:rgba(255,255,255,.14);color:var(--ink2);text-align:center;transition:background .15s,color .15s}
+  @media (hover:hover){ #mock button:hover{background:rgba(79,127,174,.45);border-color:rgba(156,196,234,.9);border-style:solid} #mock button:hover kbd{background:#fff;color:#2b3550} }
+  #mock button:active,#mock button.hit{transform:scale(.94);background:rgba(230,184,92,.4);border-color:var(--gold);border-style:solid}
+  #mock button.hit kbd{background:var(--gold);color:#2b3550}
+  #mock button:focus-visible{box-shadow:0 0 0 2px rgba(230,184,92,.7)}
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+  #hud{top:56px;right:10px;width:170px;font:11px/1.5 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.6);border-radius:10px;padding:8px 10px;display:none;pointer-events:none}
+  #hud.show{display:block}
+  #hud .m{display:flex;align-items:center;gap:6px}#hud .m span{width:46px}
+  #hud .m div{flex:1;height:5px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+  #hud .m div b{display:block;height:100%;background:var(--gold)}
+  #lost{left:50%;top:42%;transform:translate(-50%,-50%);background:var(--glass);backdrop-filter:blur(8px);padding:10px 16px;border-radius:12px;font-size:13px;display:none}
+  #lost.show{display:block}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted></video>
+  <canvas id="fx"></canvas>
+
+  <div id="top" class="ui">
+    <div class="host"><div class="avatar"></div><div><b>岚芽的冬日直播间</b><small>本场点赞 3.2w</small></div></div>
+    <span class="live">LIVE</span><span class="viewers" id="viewers">1.2w 人</span>
+  </div>
+
+  <div id="banner" class="ui"><div class="gi">❄️</div><div><b>小雪</b><small>送出 冬日雪花</small></div><span class="x" id="combo">x1</span></div>
+  <div id="chat" class="ui"></div>
+  <div id="lost" class="ui">请回到镜头前 👀</div>
+
+  <div id="actions" class="ui">
+    <button class="act" id="btnVote" data-tip="发起观众投票，选主播的岚芽装"><i>🐉</i><span id="voteLabel">换装投票</span></button>
+    <button class="act" id="btnStyle" style="display:none" data-tip="主播端：换另一款帽兜"><i>🔁</i>换款</button>
+    <button class="act gift" id="btnGift" data-tip="模拟观众送礼 · 快捷键 G"><i>❄️</i>冬日雪花</button>
+    <button class="act" id="btnHud" data-tip="帧率、检测耗时、表情系数 · D"><i>📊</i>调试</button>
+  </div>
+
+  <div id="mock" class="ui">
+    <button data-k="shake" title="甩掉积雪">摇头<kbd>S</kbd></button>
+    <button data-k="roar" title="张嘴震雪">龙吟<kbd>R</kbd></button>
+    <button data-k="blink" title="岚芽跟着眨眼">眨眼<kbd>B</kbd></button>
+    <button data-k="smile" title="岚芽开心蹦跶">微笑<kbd>M</kbd></button>
+    <button data-k="tilt" title="右歪→回正→左歪→回正">歪头<kbd>T</kbd></button>
+    <button data-k="talk" title="岚芽对口型">说话<kbd>V</kbd></button>
+    <button data-k="nod" title="岚芽跳上头顶">点头<kbd>N</kbd></button>
+    <button data-k="look" title="岚芽害羞">看岚芽<kbd>L</kbd></button>
+    <button data-k="kiss" title="岚芽飞心">嘟嘴<kbd>K</kbd></button>
+    <button data-k="brow" title="岚芽惊讶">挑眉<kbd>E</kbd></button>
+    <button data-k="frown" title="岚芽生气">皱眉<kbd>F</kbd></button>
+    <button data-k="puff" title="岚芽鼓成球">鼓腮<kbd>P</kbd></button>
+  </div>
+  <div id="hint" class="ui"><span class="tip" id="tip">点右侧「换装投票」，或直接点岚芽，让观众决定主播换什么装</span></div>
+  <div id="hud" class="ui"></div>
+
+  <div id="vote" class="ui sheet">
+    <h3>直播间投票：主播换哪款岚芽装？</h3>
+    <p id="voteSub">观众投票中… <span id="voteCount">0</span> 人参与</p>
+    <div class="opt"><div class="bar" id="barA"></div><span id="optA">🧸 绒绒龙角帽</span><span class="pct" id="pctA">0%</span></div>
+    <div class="opt b"><div class="bar" id="barB"></div><span id="optB">👑 岚芽华冠</span><span class="pct" id="pctB">0%</span></div>
+    <div class="row" id="voteRow" style="display:none">
+      <button class="btn" id="voteLater">稍后</button><button class="btn pri" id="voteOk">主播确认换上</button>
+    </div>
+  </div>
+
+  <div id="start">
+    <img src="assets/lanya-src.webp" alt="岚芽" id="startImg">
+    <h1>岚芽 · 冬日直播互动</h1>
+    <p>观众投票换装 · 送礼下雪<br>摇头甩雪 · 张嘴龙吟震雪 · 岚芽模仿你的表情</p>
+    <button class="btn pri" id="goCam">开启摄像头</button>
+    <button class="btn" id="goMock">没有摄像头？用演示模式</button>
+    <div id="status"></div>
+  </div>
+</div>
+<script type="module" src="app.js?v=ui2"></script>
+</body>
+</html>
